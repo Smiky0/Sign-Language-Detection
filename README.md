@@ -1,88 +1,64 @@
-# American Sign Language Detection System
+# ASL Detection System
 
-## Overview
-This project is an **American Sign Language (ASL) Detection System** that leverages **MediaPipe** for hand detection, **Random Forest Classifier** for model training, and **OpenCV** for capturing live image frames. The frontend is built using **React.js with Vite** and styled with **Tailwind CSS**, while the backend uses **FastAPI** with **Starlette WebSocket** for real-time communication and **ONNX** for model inference.
+A real-time American Sign Language detection app. The frontend streams live 
+webcam frames to an ML backend over WebSocket, which runs inference on each 
+frame and returns the detected hand sign. Detected signs are assembled into 
+text with AI-powered autocorrect.
 
-## Technologies Used
-### Backend:
-- **FastAPI** - Lightweight and fast backend framework for handling API requests.
-- **Starlette WebSocket** - Enables real-time communication between frontend and backend.
-- **ONNX** - Used for optimized model inference.
-- **MediaPipe** - Extracts hand landmarks for ASL detection.
-- **Random Forest Classifier** - Trained model for sign language recognition.
-
-### Frontend:
-- **React.js (Vite)** - Fast and efficient frontend framework.
-- **Tailwind CSS** - Used for styling the UI.
-- **WebSockets** - For real-time data exchange between frontend and backend.
-
-### Other Tools:
-- **OpenCV** - Captures live frames from the webcam.
-- **NumPy & Pandas** - Data preprocessing and handling.
-
-## Installation & Setup
-### Prerequisites:
-- Python 3.8+
-- Node.js 16+
-- pip & virtual environment
-
-### Backend Setup:
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-repo/asl-detection.git
-   cd asl-detection/backend
-   ```
-2. Create a virtual environment and activate it:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows use `venv\Scripts\activate`
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
- 
-
-### Frontend Setup:
-1. Navigate to the frontend directory:
-   ```bash
-   cd ../frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-## Usage
-1. Start the backend server.
-2. Start the frontend application.
-3. Open the provided URL in a web browser.
-4. Allow webcam access for real-time ASL detection.
-5. Perform ASL gestures, and the system will recognize and display the corresponding text.
-
-## Model Training
-1. Collect hand landmark data using MediaPipe.
-2. Preprocess data using Pandas and NumPy.
-3. Train the Random Forest Classifier.
-4. Convert the model to ONNX format for efficient inference.
-
-## Future Enhancements
-- Improve model accuracy with more training data.
-- Implement a deep learning model for better performance.
-- Add multilingual support for accessibility.
-- Deploy the system on the cloud for global access.
-
-## Contributing
-Feel free to fork the repository, create a feature branch, and submit a pull request with improvements.
-
-## License
-This project is open-source and available under the MIT License.
+> **Collaboration project.** I built the entire frontend and both AI integrations.
+> The ML model (Random Forest + MediaPipe + ONNX) and FastAPI backend were built 
+> by my teammate — [backend repo](https://github.com/Folylolyboyz/Health_Track_App).
 
 ---
-### Contact
-For queries or collaborations, contact [Soumik Ghosh, Nabajyoti Basak]
+
+## How it works
+
+1. User opens the app and grants webcam access
+2. Frontend captures a frame from the webcam every 100ms as a binary WebP blob
+3. Blob is sent directly over a WebSocket connection to the FastAPI backend
+4. Backend runs MediaPipe hand landmark extraction → ONNX model inference → returns 
+   the predicted ASL character
+5. Characters accumulate into words; a Gemini-powered autocorrect cleans up 
+   recognition errors into readable sentences
+
+## My contribution
+
+**Frontend & AI integration (this repo)**
+- Built the real-time WebSocket client — binary frame capture, connection lifecycle 
+  management (open/error/close), and automatic cleanup on unmount
+- Implemented frame capture pipeline: reads webcam via canvas, encodes to WebP blob 
+  at 100ms intervals, streams binary data over WebSocket
+- Integrated Gemini API for autocorrect — detected sign text is sent to Gemini to 
+  fix recognition errors and produce grammatically correct output
+- Dockerized the frontend application
+
+**Tech stack**  
+React · TypeScript · Vite · Tailwind CSS · WebSocket API · Gemini API · Docker
+
+---
+
+## Running locally
+
+### Frontend (this repo)
+```bash
+git clone https://github.com/Smiky0/Sign-Language-Detection.git
+cd Sign-Language-Detection
+npm install
+npm run dev
+```
+
+Create a `.env` file:
+```
+VITE_BACKEND_WS_URL=your_backend_websocket_url
+VITE_GEMINI_API_KEY=your_gemini_api_key
+```
+
+> The backend must be running for sign detection to work. 
+> See the [backend repo](https://github.com/Folylolyboyz/Health_Track_App) 
+> for setup instructions.
+
+### Docker
+```bash
+docker build -t asl-detection .
+docker run -p 5173:5173 asl-detection
 ```
