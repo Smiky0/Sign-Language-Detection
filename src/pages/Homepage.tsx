@@ -11,6 +11,8 @@ export default function Homepage() {
     const [showDetectedText, setDetectedText] = useState<string>("");
     const [showVideo, setShowVideo] = useState<boolean>(false);
     const [pauseDetected, setPauseDetection] = useState<boolean>(false);
+    const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
+    const geminiModel = import.meta.env.VITE_GEMINI_MODEL || "gemini-1.5-flash";
     const handleHandDetection = (data: boolean) => {
         setPauseDetection(data);
     };
@@ -30,18 +32,28 @@ export default function Homepage() {
 
     const handleAutoCorrect = async () => {
         if (showDetectedText.trim().length === 0) return;
+        if (!geminiApiKey) return;
+
+        const prompt = `${import.meta.env.GEMINI_PROMPT}. Input: ${showDetectedText}`;
+
         try {
             const response = await fetch(
-                "https://llama.softvowels.com/api/generate",
+                `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`,
                 {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                     },
                     body: JSON.stringify({
-                        model: "llama3.2",
-                        prompt: `You are an AI language expert who only sends corrected text with no extra words and specializes in fixing spelling and grammar mistakes.  Your task is to correct the given sentence while preserving its original intent.  Ensure all words are spelled correctly and the sentence is grammatically sound.  Do not add extra words or change the meaning beyond necessary corrections. Return only the corrected sentence, without explanations, without problematic sentence and without any other prompt.  Example Fixes:- Input: 'hell g hov are ygu' -> Output: 'Hello, how are you?'- Input: 'Ths is a sentnce wth errrs.' -> Output: 'This is a sentence with errors.'- Input: 'wht time is t?' -> Output: 'What time is it?'Now, correct this sentence: ${showDetectedText}`,
-                        stream: false,
+                        contents: [
+                            {
+                                parts: [{ text: prompt }],
+                            },
+                        ],
+                        generationConfig: {
+                            temperature: 0.6,
+                            maxOutputTokens: 128,
+                        },
                     }),
                 },
             );
@@ -51,8 +63,14 @@ export default function Homepage() {
             }
 
             const data = await response.json();
-            if (typeof data.response === "string") {
-                setDetectedText(data.response);
+            const correctedText =
+                data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (
+                typeof correctedText === "string" &&
+                correctedText.trim().length > 0
+            ) {
+                setDetectedText(correctedText.trim());
             }
         } catch {
             // Keep current text unchanged if autocorrect request fails.
@@ -88,7 +106,7 @@ export default function Homepage() {
                         handDetection={handleHandDetection}
                         updatePrediction={handleDetectedWord}
                         pauseDetected={pauseDetected}
-                        socketUrl={"wss://signws.softvowels.com/predict"}
+                        socketUrl={import.meta.env.VITE_BACKEND_WS_URL}
                     />
                 </div>
                 <div className="flex-1 mb-4 w-full flex flex-col justify-between items-center bg-white/90 border p-2 sm:p-4 rounded-2xl">
