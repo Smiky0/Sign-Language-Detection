@@ -34,7 +34,7 @@ export default function Homepage() {
         if (showDetectedText.trim().length === 0) return;
         if (!geminiApiKey) return;
 
-        const prompt = `${import.meta.env.GEMINI_PROMPT}. Input: ${showDetectedText}`;
+        const prompt = `${import.meta.env.VITE_GEMINI_PROMPT}. Input: ${showDetectedText}`;
 
         try {
             const response = await fetch(

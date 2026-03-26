@@ -50,7 +50,9 @@ npm run dev
 Create a `.env` file:
 ```
 VITE_BACKEND_WS_URL=your_backend_websocket_url
+VITE_GEMINI_MODEL=your_gemini_preferred_model
 VITE_GEMINI_API_KEY=your_gemini_api_key
+VITE_GEMINI_PROMPT=your_prompt_to_autocorrect_text
 ```
 
 > The backend must be running for sign detection to work. 
