@@ -21,24 +21,28 @@ const WebcamFeed: FC<WebcamFeed> = ({
     const [isWebcamAvailable, setIsWebcamAvailable] = useState(true);
 
     const [showSocketStatus, setSocketStatus] = useState<string>(
-        "Press start video to begin"
+        "Press start video to begin",
     );
     const webcamRef = useRef<Webcam>(null);
     const socketRef = useRef<WebSocket | null>(null);
     const canvasRef = useRef<HTMLCanvasElement>(
-        document.createElement("canvas")
+        document.createElement("canvas"),
     );
     const handleUserMediaError = useCallback(() => {
         setIsWebcamAvailable(false);
         updateVideo();
-    }, []);
+    }, [updateVideo]);
 
     const captureFrame = useCallback(() => {
+        if (socketRef.current?.readyState !== WebSocket.OPEN) {
+            return;
+        }
+
         const video = webcamRef.current?.video;
         const canvas = canvasRef.current;
         const ctx = canvas.getContext("2d");
 
-        if (video && ctx) {
+        if (video && ctx && video.videoWidth > 0 && video.videoHeight > 0) {
             canvas.width = video.videoWidth;
             canvas.height = video.videoHeight;
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -55,44 +59,64 @@ const WebcamFeed: FC<WebcamFeed> = ({
                     }
                 },
                 "image/webp",
-                0.8
+                0.8,
             );
         }
     }, []);
 
+    const handleHandDetection = useCallback(
+        (status: boolean) => {
+            if (socketRef.current?.readyState === WebSocket.OPEN) {
+                handDetection(status);
+            }
+        },
+        [handDetection],
+    );
+
     useEffect(() => {
         if (!showVideo || pauseDetected) return;
 
+        if (socketRef.current) {
+            socketRef.current.close();
+        }
+
         socketRef.current = new WebSocket(socketUrl);
         socketRef.current.onopen = () => {
-            setSocketStatus("Hand detection started 👏");
+            setSocketStatus("Hand detection started");
+            handleHandDetection(false);
         };
 
-        // get predicted data from server
         socketRef.current.onmessage = (event) => {
-            console.log("Received text message:", event.data);
             updatePrediction(event.data);
         };
 
-        socketRef.current.onerror = (error) => {
-            console.error("WebSocket error:", error);
+        socketRef.current.onerror = () => {
+            setSocketStatus("WebSocket error occurred ");
         };
+
         socketRef.current.onclose = () => {
-            setSocketStatus("Hand detection stopped 👎");
+            setSocketStatus("Hand detection stopped ");
+            handleHandDetection(true);
         };
 
         const intervalId = setInterval(captureFrame, 100);
-        WebSocket.OPEN ? handDetection(false) : handDetection(true);
 
         return () => {
             clearInterval(intervalId);
             socketRef.current?.close();
         };
-    }, [socketUrl, captureFrame, showVideo, handDetection]);
+    }, [
+        socketUrl,
+        captureFrame,
+        showVideo,
+        pauseDetected,
+        updatePrediction,
+        handleHandDetection,
+    ]);
 
     return (
         <>
-            {isWebcamAvailable && showVideo ? (
+            {isWebcamAvailable && showVideo ?
                 <>
                     <Webcam
                         audio={false}
@@ -103,16 +127,15 @@ const WebcamFeed: FC<WebcamFeed> = ({
                         ref={webcamRef}
                         disablePictureInPicture={true}
                         screenshotFormat="image/jpeg"
-                        className="w-full aspect-video bg-background/40 border-1 rounded-2xl"
+                        className="w-full aspect-video bg-background/40 border rounded-2xl"
                     />
                 </>
-            ) : (
-                <div className="w-full bg-background/40 border-1 aspect-video flex justify-center items-center rounded-2xl">
+            :   <div className="w-full bg-background/40 border aspect-video flex justify-center items-center rounded-2xl">
                     <p className="capitalize text-md sm:text-2xl tracking-wide">
                         no video feed available
                     </p>
                 </div>
-            )}
+            }
             <p className="text-lg sm:text-xl tracking-wide mt-4 w-full rounded-2xl py-2 px-4">
                 <span className="capitalize font-semibold">status: </span>{" "}
                 {showSocketStatus}

@@ -5,6 +5,8 @@ export default function Navbar() {
                 src="/logo.png"
                 width={50}
                 height={50}
+                alt="Sign Language Detection logo"
+                decoding="async"
                 className="m-2 sm:mr-6"
             />
             <span className="capitalize w-1/2 text-xl sm:text-3xl tracking-tight cursor-pointer font-semibold text-balance">
