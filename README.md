@@ -9,14 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Smiky0/Sign-Language-Detection/actions/workflows/docker-image.yml">
-    <img src="https://github.com/Smiky0/Sign-Language-Detection/actions/workflows/docker-image.yml/badge.svg" alt="CI" />
-  </a>
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11" />
-  <img src="https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white" alt="Docker" />
 </p>
 
 ---
@@ -32,7 +28,7 @@ Point a webcam at your hand. The browser streams frames over a persistent WebSoc
 | **Inference** | MediaPipe Hands → 42 normalized features → ONNX Runtime → 20-frame majority vote |
 | **Models** | Residual MLP ensemble (default) or Random Forest baseline, switched with `MODEL_KIND` |
 | **Reliability** | Auto-reconnect with jitter, stale-socket guards, newest-frame queue, per-frame error isolation |
-| **Delivery** | Multi-stage Docker builds, Docker Compose, health checks, GitHub Actions CI |
+| **Delivery** | Vite production build, ESLint, TypeScript project references, `/health` endpoint |
 
 ## Architecture
 
@@ -57,7 +53,7 @@ flowchart LR
     WS -->|"letter / space"| UI
 ```
 
-The service also exposes `GET /health` for container and uptime checks.
+The service also exposes `GET /health` for uptime checks.
 
 ## How it works
 
@@ -102,25 +98,21 @@ Training and data-collection scripts live in [`backend/scripts/`](backend/script
 │   │   ├── pages/           # Transcript, autocorrect, UI state
 │   │   └── main.tsx
 │   ├── public/
-│   ├── Dockerfile
 │   └── vite.config.ts
-├── backend/
-│   ├── app/
-│   │   ├── main.py          # FastAPI + WebSocket entry point
-│   │   ├── config.py        # Environment-driven settings
-│   │   ├── predictor.py     # MediaPipe + ONNX pipeline
-│   │   └── vision/          # Landmark extraction and crop helpers
-│   ├── scripts/
-│   │   ├── capture/         # Dataset collection
-│   │   ├── data/            # Dataset assembly
-│   │   ├── demos/           # Standalone webcam demos
-│   │   └── train/           # Random Forest and ensemble training
-│   ├── data/                # Landmark CSVs
-│   ├── models/              # Exported ONNX artifacts
-│   ├── requirements/        # server.txt and training.txt
-│   └── Dockerfile
-├── docker-compose.yml       # Frontend + backend stack
-└── .github/workflows/       # CI image builds
+└── backend/
+    ├── app/
+    │   ├── main.py          # FastAPI + WebSocket entry point
+    │   ├── config.py        # Environment-driven settings
+    │   ├── predictor.py     # MediaPipe + ONNX pipeline
+    │   └── vision/          # Landmark extraction and crop helpers
+    ├── scripts/
+    │   ├── capture/         # Dataset collection
+    │   ├── data/            # Dataset assembly
+    │   ├── demos/           # Standalone webcam demos
+    │   └── train/           # Random Forest and ensemble training
+    ├── data/                # Landmark CSVs
+    ├── models/              # Exported ONNX artifacts
+    └── requirements/        # server.txt and training.txt
 ```
 
 ## Quick start
@@ -170,22 +162,9 @@ Open `http://localhost:5173`. If `VITE_BACKEND_WS_URL` is unset, the frontend us
 
 Autocorrect is disabled when `VITE_GEMINI_API_KEY` or `VITE_GEMINI_PROMPT` is missing; recognition still works.
 
-### Docker
-
-From the repository root:
-
-```bash
-docker compose up --build
-```
-
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8010`
-
-The compose build passes `VITE_BACKEND_WS_URL=ws://localhost:8010/predict`. Vite variables are baked in at build time, so for a hosted deployment rebuild with your public `wss://` URL and terminate TLS at a reverse proxy. To enable autocorrect in Docker, export `VITE_GEMINI_API_KEY` and `VITE_GEMINI_PROMPT` before running compose.
-
 ### Dataset collection and training
 
-Training dependencies are separate from the server image:
+Training dependencies are separate from the server runtime:
 
 ```bash
 cd backend
@@ -246,7 +225,7 @@ npm --prefix frontend run build
 python -m compileall backend/app backend/scripts
 ```
 
-The streaming path has also been exercised end to end: a live multi-frame WebSocket stream remained connected through the Vite proxy, and the active-connection count returned to zero after disconnect. Docker image builds run in CI for both services.
+The streaming path has also been exercised end to end: a live multi-frame WebSocket stream remained connected through the Vite proxy, and the active-connection count returned to zero after disconnect.
 
 ## Limitations and next steps
 
@@ -258,4 +237,4 @@ The streaming path has also been exercised end to end: a live multi-frame WebSoc
 
 ---
 
-Built with React, TypeScript, FastAPI, MediaPipe, ONNX Runtime, Tailwind CSS, and Docker.
+Built with React, TypeScript, FastAPI, MediaPipe, ONNX Runtime, and Tailwind CSS.
