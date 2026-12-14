@@ -24,3 +24,13 @@ dist-ssr
 *.sw?
 
 .env*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backend/data/raw/
+backend/data/images/
+backend/models/confusion_matrix.png

@@ -1,58 +1,92 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import WebcamFeed from "../components/WebcamFeed";
 import Button from "../components/Button";
 import { FaVideo, FaVideoSlash } from "react-icons/fa6";
 import { MdClearAll } from "react-icons/md";
 import { HiBackspace } from "react-icons/hi";
 import { TiTick } from "react-icons/ti";
-import Toggle from "../components/Toogle";
+import Toggle from "../components/Toggle";
+
+const MAX_TEXT_LENGTH = 500;
+const AUTOCORRECT_TIMEOUT_MS = 15_000;
+
+interface GeminiResponse {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+}
 
 export default function Homepage() {
     const [showDetectedText, setDetectedText] = useState<string>("");
     const [showVideo, setShowVideo] = useState<boolean>(false);
     const [pauseDetected, setPauseDetection] = useState<boolean>(false);
+    const [isCorrecting, setIsCorrecting] = useState<boolean>(false);
+
+    const autocorrectRef = useRef<AbortController | null>(null);
     const geminiApiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    const geminiModel = import.meta.env.VITE_GEMINI_MODEL || "gemini-1.5-flash";
-    const handleHandDetection = (data: boolean) => {
-        setPauseDetection(data);
-    };
-    const handleShowVideo = () => {
+    const geminiModel = import.meta.env.VITE_GEMINI_MODEL || "gemini-2.5-flash";
+    const geminiPrompt = import.meta.env.VITE_GEMINI_PROMPT;
+
+    const handleShowVideo = useCallback(() => {
         setShowVideo((prev) => !prev);
-    };
-    const handleDetectedWord = (predictedText: string) => {
-        setDetectedText((prevText) => prevText + predictedText);
-    };
-    const handleBackspace = () => {
+    }, []);
+
+    const handleDetectedWord = useCallback((predictedText: string) => {
+        if (!predictedText) return;
+
+        setDetectedText((prevText) => {
+            const nextText = `${prevText}${predictedText}`
+                .replace(/\s+/g, " ")
+                .replace(/^\s+/, "");
+            return nextText.slice(-MAX_TEXT_LENGTH);
+        });
+    }, []);
+
+    const handleBackspace = useCallback(() => {
         setDetectedText((prevText) => prevText.slice(0, -1));
-    };
+    }, []);
 
-    const clearPredictedWords = () => {
+    const clearPredictedWords = useCallback(() => {
         setDetectedText("");
-    };
+    }, []);
 
-    const handleAutoCorrect = async () => {
-        if (showDetectedText.trim().length === 0) return;
-        if (!geminiApiKey) return;
+    useEffect(() => {
+        return () => {
+            autocorrectRef.current?.abort();
+        };
+    }, []);
 
-        const prompt = `${import.meta.env.VITE_GEMINI_PROMPT}. Input: ${showDetectedText}`;
+    const handleAutoCorrect = useCallback(async () => {
+        const text = showDetectedText.trim();
+        if (!text || !geminiApiKey || !geminiPrompt || autocorrectRef.current) {
+            return;
+        }
+
+        const controller = new AbortController();
+        autocorrectRef.current = controller;
+        setIsCorrecting(true);
+
+        const timeout = window.setTimeout(
+            () => controller.abort(),
+            AUTOCORRECT_TIMEOUT_MS,
+        );
 
         try {
             const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`,
+                `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
                 {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                     },
+                    signal: controller.signal,
                     body: JSON.stringify({
                         contents: [
                             {
-                                parts: [{ text: prompt }],
+                                parts: [{ text: `${geminiPrompt} Input: ${text}` }],
                             },
                         ],
                         generationConfig: {
                             temperature: 0.6,
-                            maxOutputTokens: 128,
+                            maxOutputTokens: 256,
                         },
                     }),
                 },
@@ -62,7 +96,7 @@ export default function Homepage() {
                 return;
             }
 
-            const data = await response.json();
+            const data = (await response.json()) as GeminiResponse;
             const correctedText =
                 data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
@@ -70,12 +104,18 @@ export default function Homepage() {
                 typeof correctedText === "string" &&
                 correctedText.trim().length > 0
             ) {
-                setDetectedText(correctedText.trim());
+                setDetectedText(correctedText.trim().slice(0, MAX_TEXT_LENGTH));
             }
         } catch {
-            // Keep current text unchanged if autocorrect request fails.
+            // Keep the current text when the request fails or is aborted.
+        } finally {
+            window.clearTimeout(timeout);
+            if (autocorrectRef.current === controller) {
+                autocorrectRef.current = null;
+            }
+            setIsCorrecting(false);
         }
-    };
+    }, [showDetectedText, geminiApiKey, geminiModel, geminiPrompt]);
 
     return (
         <>
@@ -84,7 +124,7 @@ export default function Homepage() {
                     <div className="capitalize flex flex-col sm:flex-row justify-between items-center rounded-2xl mb-2 sm:mb-4 bg-transparent">
                         <Toggle
                             label="Hand prediction"
-                            onChange={() => setPauseDetection(!pauseDetected)}
+                            onChange={(checked) => setPauseDetection(!checked)}
                             checked={!pauseDetected}
                             className="my-2"
                         />
@@ -103,7 +143,6 @@ export default function Homepage() {
                     <WebcamFeed
                         showVideo={showVideo}
                         updateVideo={handleShowVideo}
-                        handDetection={handleHandDetection}
                         updatePrediction={handleDetectedWord}
                         pauseDetected={pauseDetected}
                         socketUrl={import.meta.env.VITE_BACKEND_WS_URL}
@@ -121,14 +160,20 @@ export default function Homepage() {
                     </div>
                     <div className="flex flex-col justify-center items-center m-2 gap-2">
                         <Button
-                            label="auto Correct all"
+                            label={
+                                isCorrecting ? "Correcting…" : "auto Correct all"
+                            }
                             variant={
-                                showDetectedText.trim().length === 0 ?
+                                showDetectedText.trim().length === 0 ||
+                                isCorrecting ||
+                                !geminiApiKey ||
+                                !geminiPrompt ?
                                     "disabled"
                                 :   "solid"
                             }
                             icon={<TiTick />}
                             onClick={handleAutoCorrect}
+                            disabled={isCorrecting}
                         />
                         <div className="flex gap-2">
                             <Button
